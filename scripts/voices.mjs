@@ -1,0 +1,24 @@
+// Speech engines. Keys come only from environment variables. say(text, outFile) makes one sound file.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fail, ffmpeg } from './lib.mjs';
+const need = (k) => process.env[k] || fail(`set the environment variable ${k} first (never write a key in a file or in the chat)`);
+const answer = async (r, who) => { if (!r.ok) throw new Error(`${who} answered ${r.status}: ${(await r.text()).slice(0, 300)}`); return r; };
+export const python = () => process.env.PYTHON || ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'print(1)'], { encoding: 'utf8' }).stdout?.trim() === '1') || fail('Python was not found. Set PYTHON to its path.');
+const NEURAL = { ka: { female: 'ka-GE-EkaNeural', male: 'ka-GE-GiorgiNeural' }, ru: { female: 'ru-RU-SvetlanaNeural', male: 'ru-RU-DmitryNeural' }, en: { female: 'en-US-AriaNeural', male: 'en-US-GuyNeural' }, tr: { female: 'tr-TR-EmelNeural', male: 'tr-TR-AhmetNeural' } };
+const neural = (lang, v) => (/Neural$/.test(v || '') ? v : NEURAL[lang]?.[v || 'female'] || fail(`name a voice for "${lang}" with --voice`));
+const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+export const ENGINES = {
+  edge: { paid: false, note: 'free, unofficial client of a Microsoft service: for tests and drafts. For paid adverts use azure (same voices).',
+    make: ({ lang, voice, dir }) => { const v = neural(lang, voice), py = python(); return async (text, out) => { const f = path.join(dir, 'say.txt'); fs.writeFileSync(f, text, 'utf8'); const r = spawnSync(py, ['-m', 'edge_tts', '--voice', v, '--file', f, '--write-media', out], { encoding: 'utf8' }); if (r.status) throw new Error(/No module/.test(r.stderr) ? 'edge-tts is not installed. Run: pip install edge-tts' : r.stderr.trim().split('\n').at(-1)); }; } },
+  azure: { paid: true, note: 'Azure AI Speech. Needs AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.',
+    make: ({ lang, voice }) => { const v = neural(lang, voice), key = need('AZURE_SPEECH_KEY'), region = need('AZURE_SPEECH_REGION'); return async (text, out) => { const r = await answer(await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: 'POST', headers: { 'Ocp-Apim-Subscription-Key': key, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3', 'User-Agent': 'title-translate' }, body: `<speak version="1.0" xml:lang="${v.slice(0, 5)}"><voice name="${v}">${xml(text)}</voice></speak>` }), 'Azure'); fs.writeFileSync(out, Buffer.from(await r.arrayBuffer())); }; } },
+  elevenlabs: { paid: true, note: 'ElevenLabs. Needs ELEVENLABS_API_KEY and --voice VOICE_ID. A cloned voice needs the written consent of its owner.',
+    make: ({ voice }) => { const key = need('ELEVENLABS_API_KEY'); if (!voice) fail('elevenlabs needs --voice VOICE_ID'); return async (text, out) => { const r = await answer(await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}`, { method: 'POST', headers: { 'xi-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model_id: process.env.ELEVENLABS_MODEL || 'eleven_v3' }) }), 'ElevenLabs'); fs.writeFileSync(out, Buffer.from(await r.arrayBuffer())); }; } },
+  gemini: { paid: true, note: 'Gemini speech. Needs GEMINI_API_KEY. GEMINI_TTS_MODEL picks the model.',
+    make: ({ voice }) => { const key = need('GEMINI_API_KEY'), model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts'; return async (text, out) => { const r = await answer(await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Kore' } } } } }) }), 'Gemini'); const d = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData; if (!d) throw new Error('Gemini sent no sound'); const pcm = out + '.pcm'; fs.writeFileSync(pcm, Buffer.from(d.data, 'base64')); ffmpeg(['-f', 's16le', '-ar', (d.mimeType?.match(/rate=(\d+)/) || [0, 24000])[1], '-ac', '1', '-i', pcm, out]); fs.rmSync(pcm); }; } },
+  command: { paid: false, note: 'your own program: TTS_COMMAND with {text_file} and {out}, for example a voice model on your computer.',
+    make: ({ dir }) => { const tpl = need('TTS_COMMAND'); return async (text, out) => { const f = path.join(dir, 'say.txt'); fs.writeFileSync(f, text, 'utf8'); const r = spawnSync(tpl.replaceAll('{text_file}', `"${f}"`).replaceAll('{out}', `"${out}"`), { shell: true, encoding: 'utf8' }); if (r.status || !fs.existsSync(out)) throw new Error('TTS_COMMAND failed: ' + r.stderr); }; } },
+};

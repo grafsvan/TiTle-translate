@@ -1,0 +1,45 @@
+{
+ "from": "en",
+ "to": "ka",
+ "glossary": [
+  {
+   "en": "silver",
+   "ru": "серебр*",
+   "ka": "ვერცხლ*"
+  }
+ ],
+ "segments": [
+  {
+   "id": 1,
+   "start": 0,
+   "end": 2.65,
+   "letters": 42,
+   "source": "Every ring in our workshop is made by hand.",
+   "text": "ყველა ბეჭედს ჩვენთან ხელით აკეთებენ."
+  },
+  {
+   "id": 2,
+   "start": 3.18,
+   "end": 4.41,
+   "letters": 19,
+   "source": "We cut the silver,",
+   "text": "ვჭრით ვერცხლს,"
+  },
+  {
+   "id": 3,
+   "start": 4.86,
+   "end": 7.65,
+   "letters": 44,
+   "source": "set the stone, and polish it for three hours.",
+   "text": "ვსვამთ ქვას და სამ საათს ვაპრიალებთ."
+  },
+  {
+   "id": 4,
+   "start": 8.58,
+   "end": 10.19,
+   "letters": 25,
+   "source": "No two pieces are the same.",
+   "text": "ორი ერთნაირი არ არსებობს."
+  }
+ ]
+}
